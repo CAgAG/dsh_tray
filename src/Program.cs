@@ -33,6 +33,8 @@ namespace DshTray
                 return 0;
             }
 
+            if (!string.IsNullOrEmpty(options.Instance)) AppPaths.SetInstanceOverride(options.Instance);
+
             string dataDir;
             try
             {
@@ -85,6 +87,41 @@ namespace DshTray
                 int code = CliRunner.RunControl(options, config, dataDir, log);
                 log.Dispose();
                 return code;
+            }
+
+            // An elevated/unelevated relaunch must wait until the instance that
+            // asked for it has released the single-instance mutex.
+            if (options.Relaunch)
+            {
+                for (int i = 0; i < 100; i++)
+                {
+                    bool acquired;
+                    using (Mutex probe = new Mutex(true, AppPaths.MutexName, out acquired))
+                    {
+                        if (acquired)
+                        {
+                            probe.ReleaseMutex();
+                            break;
+                        }
+                    }
+                    Thread.Sleep(100);
+                }
+            }
+
+            // "Run DSH as administrator" is implemented by elevating the tray before any
+            // controller exists, so a scheduled DSH start can never race the relaunch.
+            if (config.RunAsAdmin && !Elevation.IsElevated)
+            {
+                string exe = Environment.GetCommandLineArgs()[0];
+                string arguments = Elevation.BuildRelaunchArguments(dataDir, options.Silent || options.Autostart);
+                log.Info("config requests administrator rights; relaunching elevated");
+                if (Elevation.StartElevated(exe, arguments))
+                {
+                    log.Info("elevated relaunch started; this instance exits");
+                    log.Dispose();
+                    return 0;
+                }
+                log.Warn("elevation was declined; continuing unelevated");
             }
 
             bool createdNew;

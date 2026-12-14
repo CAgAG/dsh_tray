@@ -14,11 +14,13 @@ namespace DshTray
         private readonly object _gate = new object();
         private readonly string _logPath;
         private readonly string _dshPath;
+        private readonly string _dataDir;
         private readonly bool _verbose;
         private bool _disposed;
 
         public Logger(string dataDir)
         {
+            _dataDir = dataDir;
             _logPath = AppPaths.LauncherLog(dataDir);
             _dshPath = AppPaths.DshLog(dataDir);
             _verbose = string.Equals(Environment.GetEnvironmentVariable("DSHTRAY_DEBUG"), "1", StringComparison.Ordinal);
@@ -27,6 +29,7 @@ namespace DshTray
 
         public string LogPath { get { return _logPath; } }
         public string DshLogPath { get { return _dshPath; } }
+        public string DataDir { get { return _dataDir; } }
         public bool Verbose { get { return _verbose; } }
 
         public void Info(string message) { Write("INFO ", message); }

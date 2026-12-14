@@ -39,6 +39,7 @@ namespace DshTray
         private readonly ToolStripMenuItem _langZhItem;
         private readonly ToolStripMenuItem _langEnItem;
         private readonly ToolStripMenuItem _autoItem;
+        private readonly ToolStripMenuItem _adminItem;
         private readonly ToolStripMenuItem _exitItem;
 
         private DshState _lastState = DshState.Stopped;
@@ -74,6 +75,7 @@ namespace DshTray
             _languageItem.DropDownItems.AddRange(new ToolStripItem[] { _langAutoItem, _langZhItem, _langEnItem });
 
             _autoItem = new ToolStripMenuItem(Strings.T("开机自动启动", "Start with Windows"), null, delegate { ToggleAutoStart(); });
+            _adminItem = new ToolStripMenuItem(Strings.T("以管理员权限运行 DSH", "Run DSH as administrator"), null, delegate { ToggleAdmin(); });
             _exitItem = new ToolStripMenuItem(Strings.T("退出（DSH 继续运行）", "Quit (keep DSH running)"), null, delegate { BeginQuit(false); });
 
             _menu = new ContextMenuStrip();
@@ -93,6 +95,7 @@ namespace DshTray
                 new ToolStripSeparator(),
                 _languageItem,
                 _autoItem,
+                _adminItem,
                 new ToolStripSeparator(),
                 _exitItem
             });
@@ -118,6 +121,7 @@ namespace DshTray
             UpdateUi();
             _ctl.StartWorker();
             _log.Info("tray context created (silent=" + _silent + ")");
+            _log.Info("elevated=" + Elevation.IsElevated + " runAsAdmin=" + _cfg.RunAsAdmin);
             if (!_silent) ShowBalloon("DeepSeek Harness", Strings.T("托盘已就绪，正在检测 DSH…", "Tray ready, detecting DSH..."), ToolTipIcon.Info);
         }
 
@@ -181,6 +185,10 @@ namespace DshTray
 
                 try { _autoItem.Checked = IsAutoStartEnabled(); }
                 catch { }
+                _adminItem.Text = Elevation.IsElevated
+                    ? Strings.T("以管理员权限运行 DSH（当前已提升）", "Run DSH as administrator (elevated now)")
+                    : Strings.T("以管理员权限运行 DSH", "Run DSH as administrator");
+                _adminItem.Checked = _cfg.RunAsAdmin || Elevation.IsElevated;
                 RefreshLanguageChecks();
 
                 if (snapshot.State != _lastState)
@@ -412,6 +420,118 @@ namespace DshTray
             if (result == DialogResult.Yes) _ctl.Stop();
         }
 
+        private void ToggleAdmin()
+        {
+            bool want = !(_cfg.RunAsAdmin || Elevation.IsElevated);
+            ApplyAdminSetting(want, true);
+        }
+
+        /// <summary>
+        /// DSH inherits the tray's token, so switching privilege means relaunching
+        /// the tray: elevated via UAC when enabling, through the shell when disabling.
+        /// </summary>
+        private void ApplyAdminSetting(bool enable, bool relaunch)
+        {
+            _cfg.RunAsAdmin = enable;
+            try
+            {
+                _cfg.Save();
+            }
+            catch (Exception ex)
+            {
+                _log.Warn("save runAsAdmin failed: " + ex.Message);
+            }
+            _log.Info("runAsAdmin set to " + enable + " (elevated=" + Elevation.IsElevated + ")");
+
+            if (!relaunch) return;
+            bool elevated = Elevation.IsElevated;
+            if (enable == elevated)
+            {
+                UpdateUi();
+                ShowBalloon(
+                    Strings.T("以管理员权限运行 DSH", "Run DSH as administrator"),
+                    enable
+                        ? Strings.T("已按管理员权限运行。", "Already running with administrator rights.")
+                        : Strings.T("已按普通权限运行。可用「重启 DSH」让新权限生效。",
+                            "Already running without elevation. Use \"Restart DSH\" to apply it to a new process."),
+                    ToolTipIcon.Info);
+                return;
+            }
+
+            string exe = string.IsNullOrEmpty(_exePath) ? Application.ExecutablePath : _exePath;
+            string arguments = Elevation.BuildRelaunchArguments(_log.DataDir, _silent);
+            _log.Info("relaunching tray for elevation change: " + (enable ? "elevate" : "unelevate"));
+
+            bool started = enable
+                ? Elevation.StartElevated(exe, arguments)
+                : Elevation.StartNormal(exe, arguments);
+            if (!started)
+            {
+                // UAC was declined (or the relaunch failed): keep the old setting so
+                // the menu check box matches what is actually running.
+                _cfg.RunAsAdmin = elevated;
+                try
+                {
+                    _cfg.Save();
+                }
+                catch
+                {
+                }
+                _log.Warn("relaunch for elevation change was declined");
+                ShowBalloon(
+                    Strings.T("未切换权限", "Privilege unchanged"),
+                    enable
+                        ? Strings.T("管理员权限请求被取消，DSH 仍以普通权限运行。",
+                            "The administrator request was cancelled; DSH still runs as a normal user.")
+                        : Strings.T("无法以普通权限重新启动，DSH 仍以管理员权限运行。",
+                            "Could not relaunch unelevated; DSH still runs as administrator."),
+                    ToolTipIcon.Warning);
+                UpdateUi();
+                return;
+            }
+
+            // DSH must be replaced too: a running process keeps the token it was
+            // started with, so the relaunched tray would merely adopt an old one.
+            StopBeforeRelaunch();
+            ShowBalloon(
+                Strings.T("正在切换运行权限", "Switching privilege"),
+                enable
+                    ? Strings.T("授权后托盘会以管理员权限重新启动，并重新拉起 DSH。",
+                        "After you approve the prompt the tray restarts elevated and starts DSH again.")
+                    : Strings.T("托盘会以普通权限重新启动，并重新拉起 DSH。",
+                        "The tray restarts without elevation and starts DSH again."),
+                ToolTipIcon.Info);
+            BeginQuitForRelaunch();
+        }
+
+        /// <summary>Stops only a DSH this tray started; an external instance is left alone.</summary>
+        private void StopBeforeRelaunch()
+        {
+            try
+            {
+                StatusSnapshot snapshot = _ctl.Snapshot;
+                if (!snapshot.Managed) return;
+                if (snapshot.State != DshState.Running && snapshot.State != DshState.Starting) return;
+                _log.Info("stopping managed DSH pid=" + snapshot.Pid + " before the elevation relaunch");
+                if (!_ctl.StopAndWait(20000))
+                {
+                    _log.Warn("DSH did not stop within 20s; the new instance may adopt it");
+                }
+            }
+            catch (Exception ex)
+            {
+                _log.Warn("stop before relaunch failed: " + ex.Message);
+            }
+        }
+
+        private void BeginQuitForRelaunch()
+        {
+            if (_exiting) return;
+            _exiting = true;
+            _log.Info("exit before elevation relaunch; DSH keeps running");
+            ExitThread();
+        }
+
         private void ToggleAutoStart()
         {
             try
@@ -523,6 +643,7 @@ namespace DshTray
             _configItem.Text = Strings.T("编辑配置", "Edit config");
             _folderItem.Text = Strings.T("打开数据文件夹", "Open data folder");
             _autoItem.Text = Strings.T("开机自动启动", "Start with Windows");
+            _adminItem.Text = Strings.T("以管理员权限运行 DSH", "Run DSH as administrator");
             _exitItem.Text = Strings.T("退出（DSH 继续运行）", "Quit (keep DSH running)");
             _languageItem.Text = Strings.T("界面语言", "Language");
             _langAutoItem.Text = Strings.T("自动（跟随系统）", "Auto (follow Windows)");
@@ -572,6 +693,9 @@ namespace DshTray
                     break;
                 case Native.WM_DSH_LANGUAGE:
                     ChangeLanguage(wParam.ToInt32() == 0 ? "auto" : (wParam.ToInt32() == 1 ? "zh" : "en"));
+                    break;
+                case Native.WM_DSH_ADMIN:
+                    ApplyAdminSetting(wParam.ToInt32() != 0, true);
                     break;
                 case Native.WM_DSH_QUIT:
                     BeginQuit(true);

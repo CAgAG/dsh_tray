@@ -17,6 +17,7 @@ namespace DshTray
         public string DshEntry = "";
         public string WorkingDirectory = "";
         public string Language = "auto";
+        public bool RunAsAdmin;
         public bool OpenOnReady = true;
         public bool StartOnLaunch = true;
         public bool FallbackRandomPort = true;
@@ -81,6 +82,7 @@ namespace DshTray
                         case "dshentry": config.DshEntry = value; break;
                         case "workingdir": config.WorkingDirectory = value; break;
                         case "language": config.Language = value; break;
+                        case "runasadmin": config.RunAsAdmin = Util.ParseBool(value, config.RunAsAdmin); break;
                         case "openonready": config.OpenOnReady = Util.ParseBool(value, config.OpenOnReady); break;
                         case "startonlaunch": config.StartOnLaunch = Util.ParseBool(value, config.StartOnLaunch); break;
                         case "fallbackrandomport": config.FallbackRandomPort = Util.ParseBool(value, config.FallbackRandomPort); break;
@@ -121,6 +123,8 @@ namespace DshTray
             sb.AppendLine("workingDir=" + WorkingDirectory);
             sb.AppendLine("# UI language: auto / en / zh\uff08\u754c\u9762\u8bed\u8a00\uff1a\u81ea\u52a8 / \u82f1\u6587 / \u4e2d\u6587\uff09");
             sb.AppendLine("language=" + Language);
+            sb.AppendLine("# \u4ee5\u7ba1\u7406\u5458\u6743\u9650\u542f\u52a8\uff08\u6258\u76d8\u4f1a\u5148\u63d0\u5347\u81ea\u8eab\uff0cDSH \u7ee7\u627f\u7ba1\u7406\u5458\u6743\u9650\uff09");
+            sb.AppendLine("runAsAdmin=" + (RunAsAdmin ? "true" : "false"));
             sb.AppendLine("# DSH \u5c31\u7eea\u540e\u81ea\u52a8\u6253\u5f00\u9875\u9762");
             sb.AppendLine("openOnReady=" + (OpenOnReady ? "true" : "false"));
             sb.AppendLine("# \u542f\u52a8\u6258\u76d8\u65f6\u81ea\u52a8\u542f\u52a8 DSH");

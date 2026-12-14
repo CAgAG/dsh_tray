@@ -2,6 +2,19 @@
 
 所有重要变动记录在这里。版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
+## [1.3.1] - 2026-11-25
+
+### Added
+
+- Tray menu → **Run DSH as administrator / 以管理员权限运行 DSH**: the tray relaunches itself elevated (one UAC prompt), stops the DSH it manages, and starts DSH again so it inherits administrator rights. Unchecking switches back to a normal-user token.
+- `runAsAdmin=true` in `config.ini` (or `--admin on|off`): DSH always starts elevated. The tray elevates itself before starting anything, so no unprivileged DSH can start first.
+- `--instance <name>`: pins the single-instance identity across an elevation relaunch.
+
+### Notes
+
+- A running process keeps the token it was started with, so the toggle restarts DSH; the page URL/token may change.
+- An externally started DSH is not stopped when switching, because the tray does not own it.
+
 ## [1.3.0] - 2026-11-25
 
 ### Added

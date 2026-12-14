@@ -19,6 +19,9 @@ namespace DshTray
         public int Port = -1;
         public string OutFile = "";
         public string Language = "";
+        public string Admin = "";
+        public bool Relaunch;
+        public string Instance = "";
 
         public static CliOptions Parse(string[] args)
         {
@@ -72,6 +75,17 @@ namespace DshTray
                         options.Action = "language";
                         options.Language = NextValue(tokens, ref i, "--language");
                         break;
+                    case "--admin":
+                    case "--elevate":
+                        options.Action = "admin";
+                        options.Admin = NextValue(tokens, ref i, "--admin");
+                        break;
+                    case "--relaunch":
+                        options.Relaunch = true;
+                        break;
+                    case "--instance":
+                        options.Instance = NextValue(tokens, ref i, "--instance");
+                        break;
                 }
             }
             return options;
@@ -113,6 +127,8 @@ namespace DshTray
                 "  DeepSeekHarnessTray.exe --quit           Quit the tray (DSH keeps running)"));
             sb.AppendLine(Strings.T("  DeepSeekHarnessTray.exe --language <auto|zh|en>  切换界面语言（托盘运行中立即生效）",
                 "  DeepSeekHarnessTray.exe --language <auto|zh|en>  Switch UI language (live when the tray is running)"));
+            sb.AppendLine(Strings.T("  DeepSeekHarnessTray.exe --admin <on|off>  以管理员权限启动 DSH（托盘会提权重启）",
+                "  DeepSeekHarnessTray.exe --admin <on|off>  Run DSH as administrator (the tray relaunches elevated)"));
             sb.AppendLine();
             sb.AppendLine(Strings.T("选项：", "Options:"));
             sb.AppendLine(Strings.T("  --data <目录>   数据目录（默认 %LOCALAPPDATA%\\", "  --data <dir>    Data directory (default %LOCALAPPDATA%\\")
@@ -251,6 +267,8 @@ namespace DshTray
             sb.AppendLine("dataWritable=" + (AppPaths.CanWriteDirectory(dataDir) ? "true" : "false"));
             sb.AppendLine("language=" + Strings.LanguageTag);
             sb.AppendLine("languageSetting=" + config.Language);
+            sb.AppendLine("runAsAdmin=" + (config.RunAsAdmin ? "true" : "false"));
+            sb.AppendLine("elevated=" + (Elevation.IsElevated ? "true" : "false"));
             sb.AppendLine("launcherLog=" + log.LogPath);
             sb.AppendLine("dshLog=" + log.DshLogPath);
             sb.AppendLine();
@@ -409,6 +427,29 @@ namespace DshTray
                     Emit(options, dataDir, "action=quit\r\ntrayRunning=" + (window != IntPtr.Zero ? "true" : "false") + "\r\n");
                     return 0;
                 }
+                case "admin":
+                {
+                    string value = (options.Admin ?? "").Trim().ToLowerInvariant();
+                    if (value == "on" || value == "true" || value == "1" || value == "yes") value = "on";
+                    else if (value == "off" || value == "false" || value == "0" || value == "no") value = "off";
+                    else
+                    {
+                        Emit(options, dataDir, "action=admin\r\nerror=invalid value (on|off)\r\n");
+                        return 2;
+                    }
+
+                    bool want = value == "on";
+                    config.RunAsAdmin = want;
+                    config.Save();
+                    if (window != IntPtr.Zero)
+                    {
+                        Native.PostMessage(window, Native.WM_DSH_ADMIN, new IntPtr(want ? 1 : 0), IntPtr.Zero);
+                        Emit(options, dataDir, "action=admin\r\nrunAsAdmin=" + (want ? "true" : "false") + "\r\napplied=live\r\n");
+                        return 0;
+                    }
+                    Emit(options, dataDir, "action=admin\r\nrunAsAdmin=" + (want ? "true" : "false") + "\r\napplied=config\r\n");
+                    return 0;
+                }
                 case "language":
                 {
                     string value = (options.Language ?? "").Trim().ToLowerInvariant();
@@ -452,6 +493,8 @@ namespace DshTray
             arguments.Append("--data ").Append(Util.Quote(dataDir));
             if (options.Silent) arguments.Append(" --silent");
             if (options.Port > 0) arguments.Append(" --port ").Append(options.Port.ToString(CultureInfo.InvariantCulture));
+            string instance = Environment.GetEnvironmentVariable("DSHTRAY_INSTANCE");
+            if (!string.IsNullOrEmpty(instance)) arguments.Append(" --instance ").Append(Util.Quote(instance));
 
             ProcessStartInfo psi = new ProcessStartInfo(exe, arguments.ToString());
             // ShellExecute detaches the tray from this caller's stdio handles; otherwise a

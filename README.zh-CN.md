@@ -11,8 +11,9 @@ Windows 托盘小工具：双击启动 `dsh web`，托盘图标显示运行状�
 - 双击即启动 DSH（等价 `npx @deepseek-ai/dsh web`，没有命令行窗口）
 - 托盘图标显示状态：绿=运行中，蓝=外部实例，黄=启动/停止中，红=失败，灰=已停止
 - 左键/双击打开页面（自动使用启动时的 token 地址，避免 401）
-- 右键菜单：打开页面、复制地址、重启、停止、查看日志、编辑配置、开机自启、界面语言、退出
+- 右键菜单：打开页面、复制地址、重启、停止、查看日志、编辑配置、开机自启、界面语言、以管理员权限运行 DSH、退出
 - 菜单「界面语言」可在自动 / 中文 / English 之间直接切换，立即生效；命令行也可用 `--language`
+- 菜单「以管理员权限运行 DSH」会触发一次 UAC 提示让托盘提权重启，并重新拉起 DSH 使其获得管理员权限（`config.ini` 里 `runAsAdmin=true` 表示默认如此，命令行可用 `--admin on|off`）
 - 单实例；已有 DSH 时自动接管，不会重复启动
 - 退出托盘只关图标，DSH 继续运行，下次启动自动接管
 
@@ -32,9 +33,10 @@ Windows 托盘小工具：双击启动 `dsh web`，托盘图标显示运行状�
 
 - 配置：`%LOCALAPPDATA%\DeepSeekHarnessTray\config.ini`（端口、监听地址、自动打开页面等）
 - 界面语言：`config.ini` 里 `language=auto`（跟随系统）/ `en` / `zh`
+- 管理员权限：`runAsAdmin=true` 让 DSH 以管理员权限启动（托盘会先提权）
 - 日志：`launcher.log`（启动器）、`dsh-web.log`（DSH 输出）
 - 停止 DSH：托盘菜单「停止 DSH」，或运行 `DeepSeekHarnessTray.exe --stop`
-- 其他命令：`--status`、`--diagnose`、`--start`、`--stop`、`--restart`、`--quit`
+- 其他命令：`--status`、`--diagnose`、`--start`、`--stop`、`--restart`、`--open`、`--language`、`--admin`、`--quit`
 
 ## 从源码构建
 

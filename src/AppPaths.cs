@@ -9,15 +9,26 @@ namespace DshTray
         public const string AppName = "DeepSeekHarnessTray";
         public const string DisplayName = "DeepSeek Harness \u6258\u76d8";
         public const string ProductName = "DeepSeek Harness Tray";
-        public const string Version = "1.3.0";
+        public const string Version = "1.3.1";
 
         /// <summary>
         /// Optional isolated instance (tests, or several profiles side by side): set
         /// DSHTRAY_INSTANCE to give this launcher its own mutex and message window.
+        /// The --instance switch overrides it so an elevated relaunch stays in the
+        /// same instance as the process that asked for elevation.
         /// </summary>
+        private static string _instanceOverride = "";
+
+        public static void SetInstanceOverride(string value)
+        {
+            _instanceOverride = value ?? "";
+        }
+
         private static string InstanceSuffix()
         {
-            string value = Environment.GetEnvironmentVariable("DSHTRAY_INSTANCE");
+            string value = string.IsNullOrEmpty(_instanceOverride)
+                ? Environment.GetEnvironmentVariable("DSHTRAY_INSTANCE")
+                : _instanceOverride;
             if (string.IsNullOrEmpty(value)) return "";
             StringBuilder sb = new StringBuilder("-");
             foreach (char c in value)
@@ -27,8 +38,9 @@ namespace DshTray
             return sb.Length > 1 ? sb.ToString() : "";
         }
 
-        public static readonly string WindowTitle = "DSHTrayLauncher-" + Environment.UserName + "-v1" + InstanceSuffix();
-        public static readonly string MutexName = "Local\\DeepSeekHarnessTrayLauncher-v1" + InstanceSuffix();
+        public static string WindowTitle { get { return "DSHTrayLauncher-" + Environment.UserName + "-v1" + InstanceSuffix(); } }
+
+        public static string MutexName { get { return "Local\\DeepSeekHarnessTrayLauncher-v1" + InstanceSuffix(); } }
 
         public static string ResolveDataDir(string overrideDir)
         {
